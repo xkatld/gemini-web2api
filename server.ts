@@ -95,7 +95,10 @@ async function handle_api(ctx: Ctx, req: Req, res: Res, url: URL) {
     const body = await json_body(req)
     return api.api_account_cookie_import(ctx, body, res)
   }
-  if (path === "/api/models" && method === "GET") return api.api_models(ctx, res)
+  if (path === "/api/accounts/usage" && method === "POST") return api.api_accounts_usage(ctx, res)
+  const account_usage = /^\/api\/accounts\/([^/]+)\/usage$/.exec(path)
+  if (account_usage && method === "POST") return api.api_account_usage(ctx, decodeURIComponent(account_usage[1]), res)
+  if (path === "/api/models" && method === "GET") return api.api_models(ctx, res, url.searchParams.get("refresh") === "1")
   if (path === "/api/stats" && method === "GET") return api.api_stats(ctx, url.searchParams, res)
   if (path === "/api/keys" && method === "GET") return api.api_keys(ctx, url.searchParams, res)
   if (path === "/api/keys" && method === "POST") {

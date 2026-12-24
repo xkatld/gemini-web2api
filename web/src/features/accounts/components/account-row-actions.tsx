@@ -1,5 +1,6 @@
 import {
   Copy,
+  Gauge,
   MoreHorizontal,
   RotateCcw,
   Trash2,
@@ -22,6 +23,7 @@ type RowActionsProps = {
   on_toggle: (account: Account) => void
   on_reset: (account: Account) => void
   on_delete: (account: Account) => void
+  on_usage: (account: Account) => void
 }
 
 export function AccountRowActions({
@@ -29,6 +31,7 @@ export function AccountRowActions({
   on_toggle,
   on_reset,
   on_delete,
+  on_usage,
 }: RowActionsProps) {
   return (
     <DropdownMenu modal={false}>
@@ -50,6 +53,10 @@ export function AccountRowActions({
         <DropdownMenuItem onClick={() => on_reset(account)}>
           <RotateCcw />
           重置状态
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => on_usage(account)}>
+          <Gauge />
+          获取用量
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => copy_text(account.id, '已复制账号 ID')}>
           <Copy />

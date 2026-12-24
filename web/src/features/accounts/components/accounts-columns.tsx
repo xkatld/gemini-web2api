@@ -16,6 +16,7 @@ export type AccountActions = {
   on_toggle: (account: Account) => void
   on_reset: (account: Account) => void
   on_delete: (account: Account) => void
+  on_usage: (account: Account) => void
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000

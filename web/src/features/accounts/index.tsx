@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { LogIn, UserRound } from 'lucide-react'
+import { LogIn, RefreshCw, UserRound } from 'lucide-react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Header } from '@/components/layout/header'
@@ -19,7 +19,9 @@ import {
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import {
   delete_account,
+  fetch_account_usage,
   fetch_accounts,
+  fetch_accounts_usage,
   guest_login,
   patch_account,
   type Account,
@@ -94,6 +96,30 @@ export function Accounts() {
     onError: (error: Error) => toast.error(error.message),
   })
 
+  const usage_all = useMutation({
+    mutationFn: fetch_accounts_usage,
+    onSuccess: (result) => {
+      if (result.failed > 0) {
+        toast.warning(`用量获取完成：成功 ${result.ok} 个，失败 ${result.failed} 个`)
+      } else {
+        toast.success(`已更新 ${result.ok} 个账号的用量`)
+      }
+      refetch()
+    },
+    onError: (error: any) =>
+      toast.error(error?.response?.data?.error || error?.message || '获取用量失败'),
+  })
+
+  const usage_one = useMutation({
+    mutationFn: (account: Account) => fetch_account_usage(account.id),
+    onSuccess: (result) => {
+      toast.success(`已更新用量：${result.account.account_id}`)
+      refetch()
+    },
+    onError: (error: any) =>
+      toast.error(error?.response?.data?.error || error?.message || '获取用量失败'),
+  })
+
   return (
     <>
       <Header fixed>
@@ -105,6 +131,15 @@ export function Accounts() {
           title='账号'
           description='登录 Gemini 网页版账号并管理状态'
         >
+          <Button
+            variant='outline'
+            size='sm'
+            onClick={() => usage_all.mutate()}
+            disabled={usage_all.isPending}
+          >
+            <RefreshCw className={usage_all.isPending ? 'animate-spin' : ''} />
+            获取用量
+          </Button>
           <Button
             variant='outline'
             size='sm'
@@ -172,6 +207,7 @@ export function Accounts() {
             patch.mutate({ id: account.id, body: { reset: true } })
           }
           on_delete={(account) => set_deleting(account)}
+          on_usage={(account) => usage_one.mutate(account)}
         />
       </Main>
 

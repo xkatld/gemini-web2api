@@ -240,11 +240,11 @@ export async function import_account_cookies(payload: {
   cookies: string
   proxy_id?: string
 }) {
-  const { data } = await api.post<{ account: Account }>(
-    '/api/accounts/import-cookie',
-    payload,
-    { timeout: 60000 }
-  )
+  const { data } = await api.post<{
+    items: Account[]
+    count: number
+    account: Account
+  }>('/api/accounts/import-cookie', payload, { timeout: 120000 })
   return data
 }
 
@@ -309,8 +309,30 @@ export async function clear_logs() {
   return data
 }
 
-export async function fetch_models() {
-  const { data } = await api.get<{ items: ModelItem[] }>('/api/models')
+export async function fetch_models(force = false) {
+  const { data } = await api.get<{ items: ModelItem[] }>('/api/models', {
+    params: force ? { refresh: 1 } : {},
+    timeout: 120000,
+  })
+  return data
+}
+
+export async function fetch_accounts_usage() {
+  const { data } = await api.post<{
+    total: number
+    ok: number
+    failed: number
+    errors: Array<{ account_id: string; error: string }>
+  }>('/api/accounts/usage', null, { timeout: 180000 })
+  return data
+}
+
+export async function fetch_account_usage(id: string) {
+  const { data } = await api.post<{ account: Account }>(
+    `/api/accounts/${id}/usage`,
+    null,
+    { timeout: 60000 }
+  )
   return data
 }
 

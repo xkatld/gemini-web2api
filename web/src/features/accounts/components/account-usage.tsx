@@ -10,8 +10,16 @@ export function AccountUsageCell({ account }: { account: Account }) {
       </span>
     )
   }
+  const tips = windows
+    .map((w) => {
+      const raw = w.resetsAt
+      const at = raw ? Date.parse(raw) : NaN
+      return Number.isFinite(at) ? `${w.name}重置：${new Date(at).toLocaleString()}` : ''
+    })
+    .filter(Boolean)
+    .join('\n')
   return (
-    <div className='flex min-w-36 flex-col gap-1.5'>
+    <div className='flex min-w-36 flex-col gap-1.5' title={tips || undefined}>
       {windows.map((w) => (
         <div key={w.name} className='space-y-1'>
           <div className='flex items-center justify-between gap-2 text-xs'>

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ColumnDef, flexRender, getCoreRowModel, getPaginationRowModel, useReactTable } from '@tanstack/react-table'
 import { Boxes, RefreshCw } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -29,9 +29,16 @@ import { ModelsCards } from './components/models-cards'
 export function Models() {
   const [page_size, set_page_size] = useState(10)
   const [search, set_search] = useState('')
-  const { data, refetch, isFetching, isPending } = useQuery({
+  const query_client = useQueryClient()
+  const { data, isFetching, isPending } = useQuery({
     queryKey: ['models'],
-    queryFn: fetch_models,
+    queryFn: () => fetch_models(),
+  })
+  const refresh_models = useMutation({
+    mutationFn: () => fetch_models(true),
+    onSuccess: () => {
+      query_client.invalidateQueries({ queryKey: ['models'] })
+    },
   })
 
   const items = useMemo(() => {
@@ -131,10 +138,12 @@ export function Models() {
           <Button
             variant='outline'
             size='sm'
-            onClick={() => refetch()}
-            disabled={isFetching}
+            onClick={() => refresh_models.mutate()}
+            disabled={isFetching || refresh_models.isPending}
           >
-            <RefreshCw className={isFetching ? 'animate-spin' : ''} />
+            <RefreshCw
+              className={isFetching || refresh_models.isPending ? 'animate-spin' : ''}
+            />
             刷新
           </Button>
         </PageHeader>

@@ -3,6 +3,7 @@ import { resolve } from "node:path"
 import { ROOT } from "./config.ts"
 import { account_full } from "./pool.ts"
 import { parse_google_cookies, verify_google_cookies } from "./cookie_import.ts"
+import { fetch_account_usage } from "./usage.ts"
 import { check_login, clear_cookie, session_cookie, sign_session } from "./auth.ts"
 import { models_of, send_json } from "./proxy.ts"
 import { public_proxy } from "./proxies.ts"
@@ -190,20 +191,57 @@ export async function api_account_cookie_import(ctx: Ctx, body: any, res: Res) {
   try {
     const cookies = parse_google_cookies(String(body?.cookies ?? ""))
     const verified = await verify_google_cookies(cookies, proxy_record?.url ?? "")
-    const account = ctx.store.upsert({
-      type: "oauth",
-      access: JSON.stringify({ cookies: verified.cookies }),
-      refresh: "",
-      expires: 0,
-      accountId: verified.account_id,
-      name: verified.account_id,
-      metadata: {},
+    const items = verified.map((item) => {
+      const account = ctx.store.upsert({
+        type: "oauth",
+        access: JSON.stringify({ cookies: item.cookies }),
+        refresh: "",
+        expires: 0,
+        accountId: item.account_id,
+        name: item.account_id,
+        metadata: { authuser: item.authuser },
+      })
+      if (proxy_record?.ok) ctx.proxies.bindings.set(account.id, proxy_record.id)
+      return public_account(account)
     })
-    if (proxy_record?.ok) ctx.proxies.bindings.set(account.id, proxy_record.id)
-    send_json(res, 200, { account: public_account(account) })
+    send_json(res, 200, { items, count: items.length, account: items[0] })
   } catch (e: any) {
     send_json(res, 400, { error: String(e?.message ?? e) })
   }
+}
+
+export async function api_account_usage(ctx: Ctx, id: string, res: Res) {
+  const account = ctx.store.get(id)
+  if (!account) return send_json(res, 404, { error: "account not found" })
+  if (String(account.auth?.access ?? "") === "anonymous") return send_json(res, 400, { error: "访客账号无登录用量" })
+  try {
+    const usage = await ctx.proxies.run_with(account.id, () => fetch_account_usage(account))
+    const updated = ctx.store.apply(id, { usage, usage_at: Date.now() })
+    send_json(res, 200, { account: updated ? public_account(updated) : null })
+  } catch (e: any) {
+    send_json(res, 400, { error: String(e?.message ?? e) })
+  }
+}
+
+export async function api_accounts_usage(ctx: Ctx, res: Res) {
+  const list = ctx.store.list().filter((a) => a.auth?.access && a.auth.access !== "anonymous")
+  let cursor = 0, ok = 0, failed = 0
+  const errors: Array<{ account_id: string; error: string }> = []
+  const worker = async () => {
+    while (cursor < list.length) {
+      const account = list[cursor++]
+      try {
+        const usage = await ctx.proxies.run_with(account.id, () => fetch_account_usage(account))
+        ctx.store.apply(account.id, { usage, usage_at: Date.now() })
+        ok++
+      } catch (e: any) {
+        failed++
+        errors.push({ account_id: account.account_id, error: String(e?.message ?? e) })
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(3, list.length) }, () => worker()))
+  send_json(res, 200, { total: list.length, ok, failed, errors })
 }
 
 export function api_account_patch(ctx: Ctx, id: string, body: any, res: Res) {
@@ -320,8 +358,8 @@ export function api_overview(ctx: Ctx, res: Res) {
   })
 }
 
-export async function api_models(ctx: Ctx, res: Res) {
-  const models = await models_of(ctx)
+export async function api_models(ctx: Ctx, res: Res, refresh = false) {
+  const models = await models_of(ctx, refresh)
   const items = Object.entries(models).map(([id, meta]: [string, any]) => ({
     id,
     name: meta?.name ?? id,

@@ -43,10 +43,11 @@ export function AccountsTable({
   on_toggle,
   on_reset,
   on_delete,
+  on_usage,
 }: AccountsTableProps) {
   const columns = useMemo(
-    () => accounts_columns({ on_toggle, on_reset, on_delete }),
-    [on_toggle, on_reset, on_delete]
+    () => accounts_columns({ on_toggle, on_reset, on_delete, on_usage }),
+    [on_toggle, on_reset, on_delete, on_usage]
   )
 
   const table = useServerPagination({
@@ -69,6 +70,7 @@ export function AccountsTable({
           on_toggle={on_toggle}
           on_reset={on_reset}
           on_delete={on_delete}
+          on_usage={on_usage}
         />
       </div>
       <div

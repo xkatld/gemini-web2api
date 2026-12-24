@@ -4,7 +4,7 @@ import { neonPage } from "./neon-page.mjs"
 import { randomBytes } from "node:crypto"
 import { join } from "node:path"
 import { AUTO_BROWSER, autoOption, browserCandidates, browserName, browserSelectEntries, cdpConfig, findBrowser, profileRoot, renew, signIn, validateBrowserExecutable } from "./browser.mjs"
-import { GeminiError, KNOWN, MODELS, Session, safeFetch } from "./gemini.mjs"
+import { APP, GeminiError, KNOWN, MODELS, Session, safeFetch } from "./gemini.mjs"
 import { checkCredits } from "./credits.mjs"
 import { completion, sse } from "./openai.mjs"
 import { TOOL_LIMIT_CORRECTION, flatten, toolsOn } from "./prompt.mjs"
@@ -44,6 +44,25 @@ const json = (status, message, type) => new Response(JSON.stringify({ error: { m
 // Expose text-only modalities so magpie does not look up similarly named Google API models on models.dev.
 const models = (table) => Object.fromEntries(Object.entries(table).map(([id, m]) => [id, { name: m.name, limit: { context: 128000, output: 32768 }, tool_call: true, reasoning: false, attachment: false, modalities: { input: ["text"], output: ["text"] } }]))
 
+export function withAuthuser(fetchImpl, authuser) {
+  const n = Number(authuser)
+  if (!Number.isInteger(n) || n <= 0) return fetchImpl
+  const base = APP + "/app", prefix = APP + "/u/" + n + "/app"
+  const mapUrl = (raw) => {
+    if (raw === base) return prefix
+    if (raw.startsWith(base + "?")) return prefix + raw.slice(base.length)
+    if (raw.startsWith(APP + "/_/")) return APP + "/u/" + n + "/_" + raw.slice((APP + "/_").length)
+    return raw
+  }
+  return (input, init) => {
+    if (input instanceof Request) {
+      const next = mapUrl(input.url)
+      return fetchImpl(next !== input.url ? new Request(next, input) : input, init)
+    }
+    return fetchImpl(mapUrl(String(input)), init)
+  }
+}
+
 export function cookiesOf(auth) {
   if (!auth?.access || auth.access === ANONYMOUS) return null
   try { const v = JSON.parse(auth.access); return v?.cookies && typeof v.cookies === "object" ? v.cookies : null } catch { return null }
@@ -82,6 +101,7 @@ export function createPlugin({
   cdpURL = (process.env.GEMINI_WEB_BROWSER_CDP || "").trim(),
   defaultBrowser, magpie, credits,
   workspace = { page: enterprisePage, models: enterpriseModels, chat: enterpriseChat },
+  modelPolicy = null,
 } = {}) {
   const sessions = new Map(), tables = new Map(), unread = new Map(), listing = new Map()
   const remote = cdpConfig(cdpURL), timeout = loginTimeout(cdpURL)
@@ -141,7 +161,7 @@ export function createPlugin({
           return browser.renew(auth.refresh, { before: s.cookies ?? {}, browser: pinned })
         } : null)
       s = new Session({
-        cookies, fetchImpl, renew: renewFn,
+        cookies, fetchImpl: withAuthuser(fetchImpl, Number(metadata?.authuser) || 0), renew: renewFn,
         onCookies: (c) => save(c, metadata).catch(() => {}),
       })
       s.storedAccess = auth?.access; sessions.set(key, s)
@@ -152,9 +172,10 @@ export function createPlugin({
   const enterpriseFor = (auth, signal) => ({ account: auth.accountId, profile: auth.refresh, browser: auth.metadata?.browser || defaultBrowser || findBrowser(), signal })
   const ENTERPRISE_FALLBACK = { "gemini-auto": MODELS["gemini-auto"] }
 
-  const listFor = async (auth) => {
+  const listFor = async (auth, force = false) => {
     const { key, s } = sessionFor(auth)
     if (!s.signedIn) return { table: VISITOR, read: true }
+    if (force) tables.delete(key)
     if (!listing.has(key)) {
       listing.set(key, (async () => {
         let enterpriseAccount = false
@@ -167,6 +188,9 @@ export function createPlugin({
             const t = await s.tokens({ signal: AbortSignal.timeout(20000) }).catch(() => null)
             read = t?.models ?? await workspace.models(enterpriseFor(auth, AbortSignal.timeout(120_000)))
           } else read = await s.models({ signal: AbortSignal.timeout(20000) })
+          if (modelPolicy?.disabled?.length && read && typeof read === "object") {
+            for (const k of modelPolicy.disabled) delete read[k]
+          }
           tables.set(key, read); unread.delete(key); return { table: read, read: true }
         }
         catch (e) { if (!tables.has(key)) unread.set(key, String(e?.message ?? e)) }
@@ -188,8 +212,8 @@ export function createPlugin({
     },
     provider: {
       id: ID,
-      async models(_given, { auth } = {}) {
-        const { table, read } = await listFor(auth), out = models(table)
+      async models(_given, { auth, refresh } = {}) {
+        const { table, read } = await listFor(auth, !!refresh), out = models(table)
         if (!read) out[Symbol.for("magpie.fellBack")] = true
         return out
       },
@@ -254,7 +278,11 @@ export function createPlugin({
           if (enterprise && !tables.has(key)) await listFor(auth)
           let table = s.signedIn ? (tables.get(key) ?? (enterprise ? ENTERPRISE_FALLBACK : MODELS)) : VISITOR
           if (!table[model] && s.signedIn && !tables.has(key)) table = (await listFor(auth)).table
-          const unknown = s.signedIn && !tables.has(key) && !enterprise, m = table[model] ?? (unknown ? KNOWN[model] : undefined)
+          const unknown = s.signedIn && !tables.has(key) && !enterprise
+          const policyFallback = modelPolicy ? { ...MODELS, ...(modelPolicy.extra ?? {}) }[model] : undefined
+          const m = modelPolicy?.disabled?.includes(model)
+            ? undefined
+            : table[model] ?? (s.signedIn && modelPolicy ? policyFallback : unknown ? KNOWN[model] : undefined)
           if (!m) {
             const why = unknown && unread.has(key) ? `没能读到这个账号的模型列表：${unread.get(key)}。插件知道的模型有` : "这个账号的 Gemini 网页版模型有"
             return json(404, `没有模型 ${model}。${why}：${Object.keys(unknown ? KNOWN : table).join("、")}。`, "model_not_found")

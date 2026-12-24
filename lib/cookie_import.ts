@@ -1,4 +1,5 @@
-import { Session } from "../vendor/gemini-web/gemini.mjs"
+import { Session, safeFetch } from "../vendor/gemini-web/gemini.mjs"
+import { withAuthuser } from "../vendor/gemini-web/index.mjs"
 import { proxy_context } from "./proxies.ts"
 
 const REQUIRED_PSID = "__Secure-1PSID"
@@ -47,18 +48,37 @@ export function parse_google_cookies(raw_text: string): Record<string, string> {
   return out
 }
 
+const MAX_AUTHUSER_INDEX = 9
+const MAX_MISSES = 2
+
 export async function verify_google_cookies(cookies: Record<string, string>, proxy_url: string) {
-  const session = new Session({ cookies })
-  const run = () => session.page(AbortSignal.timeout(VERIFY_TIMEOUT_MS))
-  try {
-    const tokens = proxy_url ? await proxy_context.run(proxy_url, run) : await run()
-    if (!tokens?.at || !tokens?.bl) {
-      throw new Error("Gemini 未认可该 Cookie 会话，请确认 PC 浏览器已登录 Gemini 且服务端出口与浏览器一致")
+  const found: Array<{ authuser: number; account_id: string; cookies: Record<string, string> }> = []
+  const seen_emails = new Set<string>()
+  let misses = 0
+  for (let authuser = 0; authuser <= MAX_AUTHUSER_INDEX; authuser++) {
+    const session = new Session({ cookies, fetchImpl: withAuthuser(safeFetch, authuser) })
+    const run = () => session.page(AbortSignal.timeout(VERIFY_TIMEOUT_MS))
+    let tokens: any = null
+    try {
+      tokens = proxy_url ? await proxy_context.run(proxy_url, run) : await run()
+    } catch (error: any) {
+      if (authuser === 0) {
+        throw new Error("请求 Gemini 验证 Cookie 失败：" + String(error?.message ?? error))
+      }
     }
-    return { cookies: session.cookies, account_id: tokens.email || "Google 账号" }
-  } catch (error: any) {
-    const message = String(error?.message ?? error)
-    if (message.includes("Gemini 未认可")) throw error
-    throw new Error("请求 Gemini 验证 Cookie 失败：" + message)
+    if (!tokens?.at || !tokens?.bl) {
+      if (authuser === 0) {
+        throw new Error("Gemini 未认可该 Cookie 会话，请确认 PC 浏览器已登录 Gemini 且服务端出口与浏览器一致")
+      }
+      if (++misses >= MAX_MISSES) break
+      continue
+    }
+    misses = 0
+    const email = String(tokens.email || "").trim()
+    if (email && seen_emails.has(email.toLowerCase())) continue
+    if (email) seen_emails.add(email.toLowerCase())
+    found.push({ authuser, account_id: email || "Google 账号", cookies: session.cookies })
   }
+  if (!found.length) throw new Error("未识别到任何可用的 Gemini 登录账号")
+  return found
 }

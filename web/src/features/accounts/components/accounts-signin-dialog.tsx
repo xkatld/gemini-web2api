@@ -50,7 +50,8 @@ export function AccountsSignInDialog({
         proxy_id: proxy_id === 'direct' ? '' : proxy_id,
       }),
     onSuccess: (result) => {
-      toast.success(`授权成功：${result.account.account_id}`)
+      const emails = result.items.map((a) => a.account_id).join('、')
+      toast.success(`授权成功，共导入 ${result.items.length} 个账号：${emails}`)
       set_cookie_json('')
       set_error_text('')
       onDone()
@@ -83,12 +84,11 @@ export function AccountsSignInDialog({
         <div className='space-y-4 text-sm'>
           <ol className='list-decimal space-y-1 pl-5 text-muted-foreground'>
             <li>
-              在 PC 浏览器打开{' '}
-              <span className='font-mono text-foreground'>https://gemini.google.com/app</span>{' '}
-              并切换到目标 Google 账号
+              确认多个 Google 账号已在 PC 浏览器登录，并打开{' '}
+              <span className='font-mono text-foreground'>https://gemini.google.com/app</span>
             </li>
             <li>点击 Cookie-Editor 扩展图标，点导出按钮复制 JSON 数组</li>
-            <li>粘贴到下方文本框并提交；多个账号切换后重复导入即可</li>
+            <li>粘贴到下方文本框提交，自动识别并导入 Cookie 内全部已登录账号</li>
           </ol>
 
           <div className='space-y-2'>

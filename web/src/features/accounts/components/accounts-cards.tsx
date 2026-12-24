@@ -23,6 +23,7 @@ export function AccountsCards({
   on_toggle,
   on_reset,
   on_delete,
+  on_usage,
 }: AccountsCardsProps) {
   if (first_loading) return <CardListSkeleton rows={5} />
   if (!data.length)
@@ -64,6 +65,7 @@ export function AccountsCards({
                   on_toggle={on_toggle}
                   on_reset={on_reset}
                   on_delete={on_delete}
+                  on_usage={on_usage}
                 />
               </div>
             </div>

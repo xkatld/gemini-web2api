@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto"
 import { candidates, cooldown_until, is_expired_message } from "./pool.ts"
+import { MODEL_POLICY, base_model_catalog } from "./model_policy.ts"
 import type { Account, Ctx, KeyLike, LogEntry, Req, Res } from "./types.ts"
 
 const SKIP_HEADERS = new Set([
@@ -311,7 +312,10 @@ export async function handle_chat(ctx: Ctx, req: Req, res: Res) {
   })
   const headers = upstream_headers(req)
   let last: Failure | null = null
-  for (const account of list.slice(0, config.max_retries)) {
+  let budget = config.max_retries
+  for (const account of list) {
+    if (budget <= 0) break
+    budget--
     let response: Response
     try {
       response = await call_account(ctx, account, headers, raw_body, controller.signal)
@@ -344,7 +348,12 @@ export async function handle_chat(ctx: Ctx, req: Req, res: Res) {
     const wait_ms = retry_after_ms(response.headers)
     last = { status: response.status, message, wait_ms, account_id: account.id, account_name: account.account_id }
     const errors = (account.stats?.errors ?? 0) + 1
-    if (response.status === 400 || response.status === 404 || response.status === 413) {
+    if (response.status === 404) {
+      store.apply(account.id, null, { errors, last_error: message })
+      budget++
+      continue
+    }
+    if (response.status === 400 || response.status === 413) {
       store.apply(account.id, null, { errors, last_error: message })
       break
     }
@@ -373,23 +382,34 @@ export async function handle_chat(ctx: Ctx, req: Req, res: Res) {
   return send_json(res, status, error_body(status, null, last?.message ?? "all Gemini accounts failed"))
 }
 
-export async function models_of(ctx: Ctx): Promise<Record<string, any>> {
+let models_cache: { at: number; data: Record<string, any> } | null = null
+const MODELS_TTL_MS = 5 * 60_000
+
+export async function models_of(ctx: Ctx, force = false): Promise<Record<string, any>> {
+  if (!force && models_cache && Date.now() - models_cache.at < MODELS_TTL_MS) return models_cache.data
   const cfg: any = { provider: {} }
   await ctx.plugin.config(cfg)
   const provider = cfg.provider?.["gemini-web"] ?? { models: {} }
   const list = candidates(ctx.store)
-  if (list.length) {
-    try {
-      const auth = ctx.store.auth_of(list[0].id)
-      const got = await ctx.plugin.provider.models(provider, { auth })
-      const models: Record<string, any> = {}
-      for (const [id, meta] of Object.entries(got ?? {})) {
-        if (meta && typeof meta === "object") models[id] = meta
+  const results = await Promise.all(list.map((account) =>
+    ctx.proxies.run_with(account.id, async () => {
+      try {
+        const auth = ctx.store.auth_of(account.id)
+        return await ctx.plugin.provider.models(provider, { auth, refresh: true })
+      } catch {
+        return null
       }
-      if (Object.keys(models).length) return models
-    } catch {}
+    })
+  ))
+  const live: Record<string, any> = base_model_catalog(provider.models ?? {})
+  for (const got of results) {
+    for (const [id, meta] of Object.entries(got ?? {})) {
+      if (meta && typeof meta === "object") live[id] = meta
+    }
   }
-  return provider.models ?? {}
+  for (const id of MODEL_POLICY.disabled) delete live[id]
+  models_cache = { at: Date.now(), data: live }
+  return live
 }
 
 export async function handle_models(ctx: Ctx, req: Req, res: Res) {
