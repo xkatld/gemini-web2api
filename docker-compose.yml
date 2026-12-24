@@ -1,0 +1,13 @@
+services:
+  gemini-web2api:
+    image: ghcr.io/xkatld/gemini-web2api-node:latest
+    container_name: gemini-web2api
+    restart: unless-stopped
+    ports:
+      - "8318:8318"
+    environment:
+      - GEMINI_WEB_BROWSER_CDP=${GEMINI_WEB_BROWSER_CDP:-}
+    volumes:
+      - ./data:/app/data
+      - ./logs:/app/logs
+      - ./config.yaml:/app/config.yaml

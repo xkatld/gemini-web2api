@@ -1,0 +1,17 @@
+{
+  "name": "gemini-web2api",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "start": "bun server.ts",
+    "typecheck": "tsc --noEmit",
+    "test:vendor": "cd vendor/gemini-web && bun test",
+    "web:dev": "pnpm --dir web dev",
+    "web:build": "pnpm --dir web build"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.0",
+    "typescript": "^5.9.0"
+  }
+}

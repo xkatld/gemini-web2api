@@ -1,0 +1,23 @@
+listen: "0.0.0.0:8318"
+data_dir: "./data"
+db_file: "./data/gemini-web2api.db"
+log_dir: "./logs"
+web_dir: "./web/dist"
+api_keys: []
+max_retries: 3
+cooldown_seconds: 60
+request_timeout_seconds: 600
+admin_user: "admin"
+admin_password: "gemini2api"
+session_secret: "change-this-secret"
+session_hours: 72
+log_keep_days: 14
+key_default_rpm: 0
+key_default_daily: 0
+key_default_concurrency: 0
+model_aliases:
+  - "gpt-4o:gemini-auto"
+  - "gpt-4o-mini:gemini-auto"
+  - "gpt-4:gemini-auto"
+gemini_cdp_url: ""
+gemini_login_timeout_minutes: 8

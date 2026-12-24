@@ -1,0 +1,8 @@
+.git
+/data
+/logs
+/config.yaml
+web/node_modules
+web/dist
+web/.vite
+/node_modules
