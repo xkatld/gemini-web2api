@@ -1,6 +1,7 @@
 services:
   gemini-web2api:
-    image: ghcr.io/xkatld/gemini-web2api-node:latest
+    build: .
+    image: gemini-web2api:local
     container_name: gemini-web2api
     restart: unless-stopped
     ports:

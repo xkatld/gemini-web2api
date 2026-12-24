@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { ROOT } from "./config.ts"
 import { account_full } from "./pool.ts"
+import { parse_google_cookies, verify_google_cookies } from "./cookie_import.ts"
 import { check_login, clear_cookie, session_cookie, sign_session } from "./auth.ts"
 import { models_of, send_json } from "./proxy.ts"
 import { public_proxy } from "./proxies.ts"
@@ -179,6 +180,29 @@ export async function api_guest(ctx: Ctx, res: Res) {
     send_json(res, 200, { account: public_account(account) })
   } catch (e: any) {
     send_json(res, 500, { error: String(e?.message ?? e) })
+  }
+}
+
+export async function api_account_cookie_import(ctx: Ctx, body: any, res: Res) {
+  const proxy_id = String(body?.proxy_id ?? "").trim()
+  const proxy_record = proxy_id ? ctx.proxies.get(proxy_id) : null
+  if (proxy_id && !proxy_record?.ok) return send_json(res, 400, { error: "所选代理不可用，请先在代理页面测试代理" })
+  try {
+    const cookies = parse_google_cookies(String(body?.cookies ?? ""))
+    const verified = await verify_google_cookies(cookies, proxy_record?.url ?? "")
+    const account = ctx.store.upsert({
+      type: "oauth",
+      access: JSON.stringify({ cookies: verified.cookies }),
+      refresh: "",
+      expires: 0,
+      accountId: verified.account_id,
+      name: verified.account_id,
+      metadata: {},
+    })
+    if (proxy_record?.ok) ctx.proxies.bindings.set(account.id, proxy_record.id)
+    send_json(res, 200, { account: public_account(account) })
+  } catch (e: any) {
+    send_json(res, 400, { error: String(e?.message ?? e) })
   }
 }
 

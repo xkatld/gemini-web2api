@@ -4,3 +4,10 @@ declare module "*/vendor/gemini-web/index.mjs" {
   const provider: (input?: any) => Promise<any>
   export default provider
 }
+declare module "*/vendor/gemini-web/gemini.mjs" {
+  export class Session {
+    cookies: Record<string, string>
+    constructor(options?: any)
+    page(signal?: AbortSignal): Promise<any>
+  }
+}

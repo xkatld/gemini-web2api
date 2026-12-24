@@ -91,6 +91,10 @@ async function handle_api(ctx: Ctx, req: Req, res: Res, url: URL) {
   if (path === "/api/accounts/signin/status" && method === "GET") return api.api_signin_status(ctx, req, res)
   if (path === "/api/accounts/signin/cancel" && method === "POST") return api.api_signin_cancel(ctx, req, res)
   if (path === "/api/accounts/guest" && method === "POST") return api.api_guest(ctx, res)
+  if (path === "/api/accounts/import-cookie" && method === "POST") {
+    const body = await json_body(req)
+    return api.api_account_cookie_import(ctx, body, res)
+  }
   if (path === "/api/models" && method === "GET") return api.api_models(ctx, res)
   if (path === "/api/stats" && method === "GET") return api.api_stats(ctx, url.searchParams, res)
   if (path === "/api/keys" && method === "GET") return api.api_keys(ctx, url.searchParams, res)

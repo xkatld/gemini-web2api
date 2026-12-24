@@ -116,7 +116,7 @@ export function Accounts() {
           </Button>
           <Button size='sm' onClick={() => set_signin_open(true)}>
             <LogIn />
-            登录 Google 账号
+            Cookie 授权账号
           </Button>
         </PageHeader>
 

@@ -236,6 +236,18 @@ export async function guest_login() {
   return data
 }
 
+export async function import_account_cookies(payload: {
+  cookies: string
+  proxy_id?: string
+}) {
+  const { data } = await api.post<{ account: Account }>(
+    '/api/accounts/import-cookie',
+    payload,
+    { timeout: 60000 }
+  )
+  return data
+}
+
 export async function patch_account(id: string, body: { enabled?: boolean; reset?: boolean }) {
   const { data } = await api.patch<{ account: Account }>(`/api/accounts/${id}`, body)
   return data

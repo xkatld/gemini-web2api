@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -11,7 +11,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { signin_cancel, signin_start, signin_status } from '@/lib/api'
+import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { Textarea } from '@/components/ui/textarea'
+import { fetch_proxies, import_account_cookies } from '@/lib/api'
 
 type SignInDialogProps = {
   open: boolean
@@ -24,88 +33,110 @@ export function AccountsSignInDialog({
   onOpenChange,
   onDone,
 }: SignInDialogProps) {
-  const [started, set_started] = useState(false)
+  const [cookie_json, set_cookie_json] = useState('')
+  const [proxy_id, set_proxy_id] = useState('direct')
+  const [error_text, set_error_text] = useState('')
 
-  const start = useMutation({
-    mutationFn: () => signin_start(),
-    onSuccess: () => set_started(true),
-    onError: (error: Error) => toast.error(error.message),
+  const proxies = useQuery({
+    queryKey: ['proxies'],
+    queryFn: fetch_proxies,
+    enabled: open,
   })
 
-  const status = useQuery({
-    queryKey: ['signin-status'],
-    queryFn: signin_status,
-    enabled: open && started,
-    refetchInterval: (query) =>
-      query.state.data?.state === 'pending' ? 2000 : false,
-  })
-
-  useEffect(() => {
-    if (!open) {
-      set_started(false)
-      return
-    }
-    start.mutate()
-  }, [open])
-
-  useEffect(() => {
-    if (status.data?.state === 'success') {
-      toast.success(`登录成功：${status.data.account_id}`)
+  const submit = useMutation({
+    mutationFn: () =>
+      import_account_cookies({
+        cookies: cookie_json,
+        proxy_id: proxy_id === 'direct' ? '' : proxy_id,
+      }),
+    onSuccess: (result) => {
+      toast.success(`授权成功：${result.account.account_id}`)
+      set_cookie_json('')
+      set_error_text('')
       onDone()
-    }
-    if (status.data?.state === 'failed') {
-      toast.error(status.data.error || '登录失败')
-    }
-  }, [status.data?.state])
-
-  const state = status.data?.state ?? (start.isPending ? 'pending' : 'idle')
-  const instructions =
-    status.data?.instructions ||
-    '请在浏览器中完成 Google 账号登录，登录完成后会自动保存账号。'
+      onOpenChange(false)
+    },
+    onError: (error: any) => {
+      const message = error?.response?.data?.error || error?.message || '授权失败'
+      set_error_text(message)
+      toast.error(message)
+    },
+  })
 
   const close = (next: boolean) => {
-    if (!next && state === 'pending') {
-      signin_cancel().catch(() => {})
-    }
+    if (!next) set_error_text('')
     onOpenChange(next)
   }
+
+  const usable_proxies = (proxies.data?.items ?? []).filter((p) => p.ok)
 
   return (
     <Dialog open={open} onOpenChange={close}>
       <DialogContent className='sm:max-w-lg'>
         <DialogHeader>
-          <DialogTitle>登录 Google 账号</DialogTitle>
-          <DialogDescription>{instructions}</DialogDescription>
+          <DialogTitle>Cookie-Editor 授权 Google 账号</DialogTitle>
+          <DialogDescription>
+            直接使用 PC 已登录浏览器的 Cookie 授权，无需在本机或容器内启动浏览器。
+          </DialogDescription>
         </DialogHeader>
 
-        <div className='space-y-3 text-sm'>
-          {state === 'pending' && (
-            <div className='flex items-center gap-2 text-muted-foreground'>
-              <Loader2 className='size-4 animate-spin' />
-              等待登录完成...
-            </div>
-          )}
-          {state === 'success' && (
-            <div className='text-emerald-600 dark:text-emerald-400'>
-              登录成功：{status.data?.account_id}
-            </div>
-          )}
-          {state === 'failed' && (
-            <div className='break-all text-destructive'>
-              {status.data?.error || '登录失败'}
-            </div>
-          )}
+        <div className='space-y-4 text-sm'>
+          <ol className='list-decimal space-y-1 pl-5 text-muted-foreground'>
+            <li>
+              在 PC 浏览器打开{' '}
+              <span className='font-mono text-foreground'>https://gemini.google.com/app</span>{' '}
+              并切换到目标 Google 账号
+            </li>
+            <li>点击 Cookie-Editor 扩展图标，点导出按钮复制 JSON 数组</li>
+            <li>粘贴到下方文本框并提交；多个账号切换后重复导入即可</li>
+          </ol>
+
+          <div className='space-y-2'>
+            <Label htmlFor='cookie-json'>Cookie-Editor 导出 JSON</Label>
+            <Textarea
+              id='cookie-json'
+              rows={8}
+              value={cookie_json}
+              onChange={(e) => set_cookie_json(e.target.value)}
+              placeholder='粘贴 Cookie-Editor 导出的 JSON 数组，需包含 __Secure-1PSID 与 SAPISID'
+              className='font-mono text-xs'
+            />
+          </div>
+
+          <div className='space-y-2'>
+            <Label>出口代理</Label>
+            <Select value={proxy_id} onValueChange={set_proxy_id}>
+              <SelectTrigger>
+                <SelectValue placeholder='默认直连' />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value='direct'>默认直连</SelectItem>
+                {usable_proxies.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.url}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className='text-xs text-muted-foreground'>
+              若服务端访问 Google 需要代理，请选择与 PC 浏览器登录时相同出口的代理。
+            </p>
+          </div>
+
+          {error_text && <div className='break-all text-destructive'>{error_text}</div>}
         </div>
 
         <DialogFooter>
           <Button variant='outline' onClick={() => close(false)}>
             关闭
           </Button>
-          {state === 'failed' && (
-            <Button onClick={() => start.mutate()} disabled={start.isPending}>
-              重试
-            </Button>
-          )}
+          <Button
+            onClick={() => submit.mutate()}
+            disabled={!cookie_json.trim() || submit.isPending}
+          >
+            {submit.isPending && <Loader2 className='size-4 animate-spin' />}
+            {submit.isPending ? '正在验证...' : '验证并添加'}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
