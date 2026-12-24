@@ -26,6 +26,7 @@ export function Keys() {
   const [search, set_search] = useState('')
   const [create_open, set_create_open] = useState(false)
   const [deleting, set_deleting] = useState<ApiKey | null>(null)
+  const [rotating, set_rotating] = useState<ApiKey | null>(null)
   const debounced_search = useDebouncedValue(search)
 
   const { data, refetch, isFetching, isPending } = useQuery({
@@ -68,7 +69,7 @@ export function Keys() {
       <Main className='flex flex-1 flex-col gap-4 sm:gap-6'>
         <PageHeader
           title='API 密钥'
-          description='Anthropic 客户端使用的密钥，限制按密钥生效'
+          description='OpenAI 兼容客户端使用的密钥，限制按密钥生效'
         >
           <Button size='sm' onClick={() => set_create_open(true)}>
             <Plus />
@@ -103,7 +104,7 @@ export function Keys() {
             set_page(1)
           }}
           on_toggle={(key) => patch.mutate({ id: key.id, enabled: !key.enabled })}
-          on_rotate={(key) => rotate.mutate(key.id)}
+          on_rotate={(key) => set_rotating(key)}
           on_delete={(key) => set_deleting(key)}
         />
       </Main>
@@ -126,6 +127,21 @@ export function Keys() {
         isLoading={remove.isPending}
         handleConfirm={() => {
           if (deleting) remove.mutate(deleting.id)
+        }}
+      />
+
+      <ConfirmDialog
+        open={!!rotating}
+        onOpenChange={(open) => {
+          if (!open) set_rotating(null)
+        }}
+        title='轮换 API 密钥'
+        desc={`轮换密钥 ${rotating?.name ?? ''}？旧密钥将立即失效，使用旧密钥的客户端需要更新配置。`}
+        confirmText='确认轮换'
+        isLoading={rotate.isPending}
+        handleConfirm={() => {
+          if (rotating) rotate.mutate(rotating.id)
+          set_rotating(null)
         }}
       />
     </>

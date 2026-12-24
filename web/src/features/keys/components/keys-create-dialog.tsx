@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { Copy, TriangleAlert } from 'lucide-react'
 import { toast } from 'sonner'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -14,7 +14,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { create_key, type ApiKey } from '@/lib/api'
+import { create_key, fetch_models, type ApiKey } from '@/lib/api'
 import { copy_text } from '@/lib/clipboard'
 
 type CreateDialogProps = {
@@ -30,6 +30,19 @@ export function KeysCreateDialog({ open, onOpenChange, onDone }: CreateDialogPro
   const [concurrency, set_concurrency] = useState('0')
   const [models, set_models] = useState('')
   const [created, set_created] = useState<ApiKey | null>(null)
+  const models_query = useQuery({
+    queryKey: ['models'],
+    queryFn: () => fetch_models(),
+    enabled: open && !created,
+  })
+  const selected_models = models.split(',').map((x) => x.trim()).filter(Boolean)
+
+  const toggle_model = (id: string) => {
+    const next = selected_models.includes(id)
+      ? selected_models.filter((x) => x !== id)
+      : [...selected_models, id]
+    set_models(next.join(', '))
+  }
 
   const mutation = useMutation({
     mutationFn: () =>
@@ -77,9 +90,9 @@ export function KeysCreateDialog({ open, onOpenChange, onDone }: CreateDialogPro
           <div className='space-y-3'>
             <Alert>
               <TriangleAlert />
-              <AlertTitle>请立即复制保存</AlertTitle>
+              <AlertTitle>密钥已创建</AlertTitle>
               <AlertDescription>
-                关闭对话框后仍可在列表中复制，但建议现在保存到客户端配置。
+                可直接复制到客户端配置中使用，关闭后也能在列表中点击复制。
               </AlertDescription>
             </Alert>
             <div className='flex items-center gap-2'>
@@ -103,7 +116,7 @@ export function KeysCreateDialog({ open, onOpenChange, onDone }: CreateDialogPro
                 id='key-name'
                 value={name}
                 onChange={(e) => set_name(e.target.value)}
-                placeholder='claude-code'
+                placeholder='my-client'
               />
             </div>
             <div className='grid grid-cols-3 gap-2'>
@@ -139,12 +152,38 @@ export function KeysCreateDialog({ open, onOpenChange, onDone }: CreateDialogPro
               </div>
             </div>
             <div className='space-y-2'>
-              <Label htmlFor='key-models'>模型</Label>
+              <div className='flex items-center justify-between gap-2'>
+                <Label htmlFor='key-models'>模型限制</Label>
+                <span className='text-xs text-muted-foreground'>
+                  {selected_models.length ? `已选 ${selected_models.length} 个` : '全部模型可用'}
+                </span>
+              </div>
+              {(models_query.data?.items ?? []).length > 0 && (
+                <div className='flex max-h-24 flex-wrap gap-1.5 overflow-y-auto'>
+                  {(models_query.data?.items ?? []).map((m) => {
+                    const active = selected_models.includes(m.id)
+                    return (
+                      <button
+                        key={m.id}
+                        type='button'
+                        onClick={() => toggle_model(m.id)}
+                        className={
+                          active
+                            ? 'rounded-full bg-primary px-2.5 py-1 text-xs text-primary-foreground'
+                            : 'rounded-full border px-2.5 py-1 text-xs text-muted-foreground hover:text-foreground'
+                        }
+                      >
+                        {m.id}
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
               <Input
                 id='key-models'
                 value={models}
                 onChange={(e) => set_models(e.target.value)}
-                placeholder='留空允许全部，逗号分隔指定模型'
+                placeholder='点击上方标签快速选择，也可手输模型别名逗号分隔'
               />
             </div>
           </div>

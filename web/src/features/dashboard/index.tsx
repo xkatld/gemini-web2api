@@ -114,8 +114,8 @@ export function Dashboard() {
           ))}
         </div>
 
-        <Card className='gap-2 py-4'>
-          <CardContent className='grid grid-cols-1 gap-4 px-4 sm:grid-cols-2 sm:px-5'>
+        <Card className='gap-0 py-3'>
+          <CardContent className='grid grid-cols-1 gap-3 px-4 sm:grid-cols-2 sm:gap-0 sm:divide-x sm:divide-border sm:px-5 [&>div:first-child]:sm:pr-5 [&>div:last-child]:sm:pl-5'>
             <div>
               <div className='text-xs text-muted-foreground'>模型列表缓存命中率</div>
               <div className='mt-1 text-lg font-semibold tabular-nums'>

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { ROOT } from "./config.ts"
 import { account_full } from "./pool.ts"
-import { parse_google_cookies, verify_google_cookies } from "./cookie_import.ts"
+import { parse_google_cookie_groups, verify_google_cookies } from "./cookie_import.ts"
 import { fetch_account_usage } from "./usage.ts"
 import { check_login, clear_cookie, session_cookie, sign_session } from "./auth.ts"
 import { invalidate_models_cache, models_of, send_json } from "./proxy.ts"
@@ -191,9 +191,13 @@ export async function api_account_cookie_import(ctx: Ctx, body: any, res: Res) {
   const proxy_record = proxy_id ? ctx.proxies.get(proxy_id) : null
   if (proxy_id && !proxy_record?.ok) return send_json(res, 400, { error: "所选代理不可用，请先在代理页面测试代理" })
   try {
-    const cookies = parse_google_cookies(String(body?.cookies ?? ""))
-    const verified = await verify_google_cookies(cookies, proxy_record?.url ?? "")
-    const items = verified.map((item) => {
+    const groups = parse_google_cookie_groups(String(body?.cookies ?? ""))
+    const verified_by_id = new Map<string, { authuser: number; account_id: string; cookies: Record<string, string> }>()
+    for (const group of groups) {
+      const verified = await verify_google_cookies(group, proxy_record?.url ?? "")
+      for (const item of verified) verified_by_id.set(item.account_id.toLowerCase(), item)
+    }
+    const items = Array.from(verified_by_id.values()).map((item) => {
       const account = ctx.store.upsert({
         type: "oauth",
         access: JSON.stringify({ cookies: item.cookies }),
@@ -207,6 +211,7 @@ export async function api_account_cookie_import(ctx: Ctx, body: any, res: Res) {
       invalidate_models_cache()
       return public_account(account)
     })
+    if (!items.length) return send_json(res, 400, { error: "未识别到可导入的账号" })
     send_json(res, 200, { items, count: items.length, account: items[0] })
   } catch (e: any) {
     send_json(res, 400, { error: String(e?.message ?? e) })

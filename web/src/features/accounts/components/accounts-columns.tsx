@@ -19,8 +19,6 @@ export type AccountActions = {
   on_usage: (account: Account) => void
 }
 
-const DAY_MS = 24 * 60 * 60 * 1000
-
 export function state_of(account: Account): { label: string; tone: BadgeTone } {
   if (!account.enabled) return { label: '已禁用', tone: 'muted' }
   if (account.state === 'expired') return { label: '已过期', tone: 'danger' }
@@ -41,7 +39,7 @@ export function accounts_columns(actions: AccountActions): ColumnDef<Account>[] 
         return (
           <div className='flex items-center gap-1.5'>
             <div className='flex flex-col gap-0.5'>
-              <span className='max-w-56 truncate font-medium'>
+              <span className='max-w-64 truncate font-medium' title={account.account_id}>
                 {account.account_id}
               </span>
               <span className='text-xs text-muted-foreground'>
@@ -86,7 +84,7 @@ export function accounts_columns(actions: AccountActions): ColumnDef<Account>[] 
       cell: ({ row }) => {
         const stats = row.original.stats
         return (
-          <div className='flex flex-col text-sm'>
+          <div className='flex min-w-20 flex-col gap-0.5 border-l border-transparent pl-3 text-sm'>
             <span className='tabular-nums'>{stats.requests ?? 0}</span>
             <span
               className={cn(
@@ -117,19 +115,13 @@ export function accounts_columns(actions: AccountActions): ColumnDef<Account>[] 
       },
     },
     {
-      id: 'expires',
-      header: '过期时间',
+      id: 'usage_at',
+      header: '用量更新',
       cell: ({ row }) => {
-        const expires = row.original.expires
-        const soon = expires > 0 && expires - Date.now() < 3 * DAY_MS
+        const at = row.original.usage_at
         return (
-          <span
-            className={cn(
-              'whitespace-nowrap text-xs',
-              soon ? 'font-medium text-amber-600 dark:text-amber-400' : 'text-muted-foreground'
-            )}
-          >
-            {format_time(expires)}
+          <span className='whitespace-nowrap text-xs text-muted-foreground tabular-nums'>
+            {at ? format_time(at).slice(5, 16) : '-'}
           </span>
         )
       },

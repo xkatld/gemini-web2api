@@ -30,7 +30,7 @@ export function AdminSettings() {
       </Header>
 
       <Main className='flex flex-1 flex-col gap-4 sm:gap-6'>
-        <PageHeader title='管理员设置' />
+        <PageHeader title='管理员设置' description='修改登录用户名、密码和会话有效期' />
         {isPending || !data ? (
           <Skeleton className='h-96 w-full max-w-lg' />
         ) : (
@@ -79,9 +79,9 @@ function AdminForm({ initial }: { initial: AdminSettings }) {
 
   return (
     <Card className='max-w-lg'>
-      <form onSubmit={submit}>
+      <form onSubmit={submit} className='flex flex-col gap-6'>
         <CardHeader>
-          <CardTitle className='text-base'>账号</CardTitle>
+          <CardTitle className='text-base'>登录与账号安全</CardTitle>
         </CardHeader>
         <CardContent className='space-y-4'>
           <div className='space-y-2'>
@@ -122,7 +122,7 @@ function AdminForm({ initial }: { initial: AdminSettings }) {
                 max={720}
                 value={hours}
                 onChange={(e) => set_hours(e.target.value)}
-                className='w-28'
+                className='w-32'
               />
               <span className='text-sm text-muted-foreground'>小时</span>
             </div>

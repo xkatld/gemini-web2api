@@ -27,6 +27,7 @@ export function RequestsChart({ days, height = 320 }: { days: DayStats[]; height
           tickLine={false}
           axisLine={false}
           tickMargin={8}
+          minTickGap={16}
         />
         <YAxis
           stroke='var(--muted-foreground)'
@@ -53,12 +54,13 @@ export function RequestsChart({ days, height = 320 }: { days: DayStats[]; height
             </span>
           )}
         />
-        <Bar dataKey='ok' stackId='a' fill='var(--chart-2)' radius={[0, 0, 0, 0]} />
+        <Bar dataKey='ok' stackId='a' fill='var(--chart-2)' radius={[0, 0, 0, 0]} isAnimationActive={false} />
         <Bar
           dataKey='errors'
           stackId='a'
           fill='var(--destructive)'
           radius={[4, 4, 0, 0]}
+          isAnimationActive={false}
         />
       </BarChart>
     </ResponsiveContainer>

@@ -76,18 +76,18 @@ export function Models() {
       },
       {
         id: 'output',
-        header: () => <div className='text-end'>输出</div>,
+        header: () => <div className='pr-8 text-end'>输出</div>,
         cell: ({ row }) => (
-          <div className='text-end tabular-nums'>
+          <div className='pr-8 text-end tabular-nums'>
             {format_number(row.original.output)}
           </div>
         ),
       },
       {
         id: 'features',
-        header: '特性',
+        header: () => <div className='pl-2'>特性</div>,
         cell: ({ row }) => (
-          <div className='flex flex-wrap gap-1'>
+          <div className='flex flex-wrap gap-1 pl-2'>
             {row.original.reasoning && <Badge variant='secondary'>推理</Badge>}
             {row.original.attachment && <Badge variant='secondary'>图片</Badge>}
             {row.original.variants.map((v) => (
@@ -111,10 +111,15 @@ export function Models() {
     []
   )
 
+  const visible_columns = useMemo(() => {
+    const has_rate = (data?.items ?? []).some((m) => m.rate != null)
+    return has_rate ? columns : columns.filter((c) => c.id !== 'rate')
+  }, [columns, data])
+
   // eslint-disable-next-line react-hooks/incompatible-library
   const table = useReactTable({
     data: items,
-    columns,
+    columns: visible_columns,
     state: { pagination: { pageIndex: 0, pageSize: page_size } },
     onPaginationChange: (updater) => {
       const next =

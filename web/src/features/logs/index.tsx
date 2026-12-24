@@ -351,7 +351,7 @@ export function Logs() {
         open={clear_open}
         onOpenChange={set_clear_open}
         title='清空日志'
-        desc='删除所有请求日志文件？此操作不可恢复。'
+        desc='删除所有请求日志记录？此操作不可恢复。'
         destructive
         confirmText='清空'
         isLoading={clear.isPending}

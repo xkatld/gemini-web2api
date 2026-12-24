@@ -19,14 +19,14 @@ export function AccountUsageCell({ account }: { account: Account }) {
     .filter(Boolean)
     .join('\n')
   return (
-    <div className='flex min-w-36 flex-col gap-1.5' title={tips || undefined}>
+    <div className='flex w-44 min-w-40 flex-col gap-2' title={tips || undefined}>
       {windows.map((w) => (
         <div key={w.name} className='space-y-1'>
-          <div className='flex items-center justify-between gap-2 text-xs'>
-            <span className='truncate text-muted-foreground'>{w.name}</span>
-            <span className='whitespace-nowrap'>{w.display}</span>
+          <div className='flex items-center justify-between gap-2 text-xs leading-4'>
+            <span className='truncate whitespace-nowrap text-muted-foreground'>{w.name}</span>
+            <span className='whitespace-nowrap tabular-nums'>{w.display}</span>
           </div>
-          <div className='h-1.5 w-full overflow-hidden rounded-full bg-muted'>
+          <div className='h-1.5 w-full overflow-hidden rounded-full bg-muted-foreground/15'>
             <div
               className={cn(
                 'h-full rounded-full transition-[width]',

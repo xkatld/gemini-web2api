@@ -73,40 +73,57 @@ export function AccountsSignInDialog({
 
   return (
     <Dialog open={open} onOpenChange={close}>
-      <DialogContent className='sm:max-w-lg'>
-        <DialogHeader>
-          <DialogTitle>Cookie-Editor 授权 Google 账号</DialogTitle>
+      <DialogContent className='flex max-h-[85vh] flex-col gap-3 overflow-hidden sm:max-w-xl'>
+        <DialogHeader className='shrink-0 pr-6'>
+          <DialogTitle>Cookie 授权 Google 账号</DialogTitle>
           <DialogDescription>
-            直接使用 PC 已登录浏览器的 Cookie 授权，无需在本机或容器内启动浏览器。
+            使用 PC 已登录浏览器的 Cookie 直接授权，支持批量粘贴多份导出 JSON。
           </DialogDescription>
         </DialogHeader>
 
-        <div className='space-y-4 text-sm'>
-          <ol className='list-decimal space-y-1 pl-5 text-muted-foreground'>
+        <div className='min-h-0 flex-1 space-y-3 overflow-y-auto text-sm'>
+          <ol className='list-decimal space-y-0.5 pl-5 text-xs text-muted-foreground'>
             <li>
-              确认多个 Google 账号已在 PC 浏览器登录，并打开{' '}
-              <span className='font-mono text-foreground'>https://gemini.google.com/app</span>
+              在 PC 浏览器登录 Google 账号并打开{' '}
+              <span className='font-mono text-foreground'>gemini.google.com/app</span>
             </li>
-            <li>点击 Cookie-Editor 扩展图标，点导出按钮复制 JSON 数组</li>
-            <li>粘贴到下方文本框提交，自动识别并导入 Cookie 内全部已登录账号</li>
+            <li>用 Cookie-Editor 导出 JSON 并复制，多份导出可连续粘贴在一起</li>
+            <li>提交后自动识别并导入 Cookie 内全部已登录账号</li>
           </ol>
 
           <div className='space-y-2'>
-            <Label htmlFor='cookie-json'>Cookie-Editor 导出 JSON</Label>
+            <div className='flex items-center justify-between gap-2'>
+              <Label htmlFor='cookie-json'>Cookie-Editor 导出 JSON</Label>
+              <div className='flex items-center gap-2 text-xs text-muted-foreground'>
+                <span>{cookie_json.length.toLocaleString()} 字符</span>
+                {cookie_json && (
+                  <button
+                    type='button'
+                    className='text-foreground underline-offset-2 hover:underline'
+                    onClick={() => {
+                      set_cookie_json('')
+                      set_error_text('')
+                    }}
+                  >
+                    清空
+                  </button>
+                )}
+              </div>
+            </div>
             <Textarea
               id='cookie-json'
-              rows={8}
+              wrap='off'
               value={cookie_json}
               onChange={(e) => set_cookie_json(e.target.value)}
-              placeholder='粘贴 Cookie-Editor 导出的 JSON 数组，需包含 __Secure-1PSID 与 SAPISID'
-              className='font-mono text-xs'
+              placeholder='粘贴 Cookie-Editor 导出的 JSON 数组，多份数组可换行或连续粘贴'
+              className='field-sizing-fixed h-36 resize-none overflow-auto font-mono text-xs'
             />
           </div>
 
           <div className='space-y-2'>
             <Label>出口代理</Label>
             <Select value={proxy_id} onValueChange={set_proxy_id}>
-              <SelectTrigger>
+              <SelectTrigger className='w-full'>
                 <SelectValue placeholder='默认直连' />
               </SelectTrigger>
               <SelectContent>
@@ -123,10 +140,14 @@ export function AccountsSignInDialog({
             </p>
           </div>
 
-          {error_text && <div className='break-all text-destructive'>{error_text}</div>}
+          {error_text && (
+            <div className='max-h-24 overflow-y-auto rounded-md bg-destructive/10 p-2 text-xs break-words text-destructive'>
+              {error_text}
+            </div>
+          )}
         </div>
 
-        <DialogFooter>
+        <DialogFooter className='shrink-0 border-t pt-3 sm:pt-4'>
           <Button variant='outline' onClick={() => close(false)}>
             关闭
           </Button>

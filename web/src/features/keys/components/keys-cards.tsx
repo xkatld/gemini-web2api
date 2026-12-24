@@ -53,7 +53,7 @@ export function KeysCards({
             </div>
             <div className='flex shrink-0 items-center gap-1'>
               <StatusBadge tone={k.enabled ? 'success' : 'muted'}>
-                {k.enabled ? '启用' : '禁用'}
+                {k.enabled ? '正常' : '已禁用'}
               </StatusBadge>
               <KeysRowActions
                 api_key={k}

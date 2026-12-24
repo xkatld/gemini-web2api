@@ -20,7 +20,7 @@ export function StatusBadge({
   className?: string
 }) {
   return (
-    <Badge variant='outline' className={cn(TONES[tone], className)}>
+    <Badge variant='outline' className={cn('px-2.5', TONES[tone], className)}>
       {children}
     </Badge>
   )

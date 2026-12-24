@@ -13,7 +13,6 @@ import {
   CommandSeparator,
 } from '@/components/ui/command'
 import { sidebarData } from './layout/data/sidebar-data'
-import { ScrollArea } from './ui/scroll-area'
 
 export function CommandMenu() {
   const navigate = useNavigate()
@@ -31,8 +30,7 @@ export function CommandMenu() {
   return (
     <CommandDialog modal open={open} onOpenChange={setOpen}>
       <CommandInput placeholder='输入命令或搜索...' />
-      <CommandList>
-        <ScrollArea type='hover' className='h-72 pe-1'>
+      <CommandList className='max-h-[min(560px,70vh)]'>
           <CommandEmpty>无结果</CommandEmpty>
           {sidebarData.navGroups.map((group) => (
             <CommandGroup key={group.title} heading={group.title}>
@@ -84,7 +82,6 @@ export function CommandMenu() {
               <span>跟随系统</span>
             </CommandItem>
           </CommandGroup>
-        </ScrollArea>
       </CommandList>
     </CommandDialog>
   )

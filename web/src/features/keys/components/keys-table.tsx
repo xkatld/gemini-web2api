@@ -89,7 +89,7 @@ export function KeysTable({
         header: '状态',
         cell: ({ row }) => (
           <StatusBadge tone={row.original.enabled ? 'success' : 'muted'}>
-            {row.original.enabled ? '启用' : '禁用'}
+            {row.original.enabled ? '正常' : '已禁用'}
           </StatusBadge>
         ),
       },
