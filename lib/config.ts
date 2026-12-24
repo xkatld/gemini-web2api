@@ -49,6 +49,7 @@ const defaults = {
   web_dir: "./web/dist",
   api_keys: [] as unknown[],
   max_retries: 3,
+  account_concurrency: 2,
   cooldown_seconds: 60,
   request_timeout_seconds: 600,
   admin_user: "admin",
@@ -110,6 +111,7 @@ export function load_config(path = resolve(ROOT, "config.yaml")): Config {
   cfg.api_keys = Array.isArray(cfg.api_keys) ? cfg.api_keys.map(String).filter(Boolean) : []
   cfg.model_aliases = parse_aliases(cfg.model_aliases)
   cfg.max_retries = Math.max(1, Number(cfg.max_retries) || 1)
+  cfg.account_concurrency = Math.min(20, Math.max(1, Number(cfg.account_concurrency) || 2))
   cfg.cooldown_seconds = Math.max(0, Number(cfg.cooldown_seconds) || 0)
   cfg.request_timeout_seconds = Math.max(1, Number(cfg.request_timeout_seconds) || 600)
   cfg.session_hours = Math.max(1, Number(cfg.session_hours) || 72)

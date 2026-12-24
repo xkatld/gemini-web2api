@@ -1,6 +1,8 @@
+import { once } from "node:events"
 import { createHash } from "node:crypto"
 import { candidates, cooldown_until, is_expired_message } from "./pool.ts"
 import { MODEL_POLICY, base_model_catalog } from "./model_policy.ts"
+import { record_model_cache, record_model_refresh } from "./cache_metrics.ts"
 import type { Account, Ctx, KeyLike, LogEntry, Req, Res } from "./types.ts"
 
 const SKIP_HEADERS = new Set([
@@ -197,8 +199,9 @@ async function pipe_success(
   key: KeyLike,
   model: string,
   requested_model: string,
-  started: number
-) {
+  started: number,
+  controller: AbortController
+): Promise<{ ok: boolean; error: string }> {
   const headers: Record<string, string> = {}
   response.headers.forEach((value, name) => {
     if (RESPONSE_SKIP.has(name.toLowerCase())) return
@@ -208,19 +211,44 @@ async function pipe_success(
   const reader = response.body!.getReader()
   const decoder = new TextDecoder()
   let sample = ""
+  let closed = false
+  let finished = false
+  let error_text = ""
+  const drain_abort = new AbortController()
+  const on_close = () => {
+    if (closed) return
+    closed = true
+    drain_abort.abort()
+    controller.abort()
+    reader.cancel().catch(() => {})
+  }
+  res.on("close", on_close)
   try {
-    for (;;) {
+    while (!closed) {
       const { value, done } = await reader.read()
-      if (done) break
-      res.write(Buffer.from(value))
+      if (done) { finished = true; break }
+      if (!value || closed) break
       sample += decoder.decode(value, { stream: true })
       if (sample.length > 65536) sample = sample.slice(-65536)
+      if (!res.write(Buffer.from(value))) {
+        try {
+          await once(res, "drain", { signal: drain_abort.signal })
+        } catch {
+          break
+        }
+      }
     }
-    sample += decoder.decode()
   } catch (e: any) {
-    if (e?.name !== "AbortError") throw e
+    if (!closed && e?.name !== "AbortError") error_text = String(e?.message ?? e)
+  } finally {
+    res.off("close", on_close)
+    drain_abort.abort()
+    if (!finished) reader.cancel().catch(() => {})
   }
-  res.end()
+  sample += decoder.decode()
+  if (!res.writableEnded) res.end()
+  const ok = finished && !closed
+  if (!ok && !error_text) error_text = closed ? "client_disconnected" : "stream_interrupted"
   const usage = extract_usage(sample)
   record(ctx, {
     key_id: key.id,
@@ -229,13 +257,14 @@ async function pipe_success(
     account_name: account.account_id,
     model,
     requested_model,
-    status: 200,
-    ok: true,
+    status: ok ? 200 : closed ? 499 : 502,
+    ok,
     input_tokens: usage.input_tokens,
     output_tokens: usage.output_tokens,
     duration_ms: Date.now() - started,
-    error: "",
+    error: error_text,
   })
+  return { ok, error: error_text }
 }
 
 type Failure = { status: number; message: string; wait_ms?: number; account_id?: string; account_name?: string }
@@ -294,7 +323,10 @@ export async function handle_chat(ctx: Ctx, req: Req, res: Res) {
     return send_json(res, 403, error_body(403, null, `model ${requested_model} is not allowed for this key`))
   }
   const affinity = affinity_of(req, key, parsed)
-  const list = candidates(store, Date.now(), affinity)
+  const list = candidates(store, Date.now(), affinity, {
+    model,
+    inflight_of: (id) => ctx.account_gate.inflight_of(id),
+  })
   if (!list.length) {
     release()
     record(ctx, { key_id: key.id, key_name: key.name, account_id: "", model, requested_model, status: 503, ok: false, duration_ms: Date.now() - started, error: "no enabled Gemini account is available" })
@@ -316,53 +348,76 @@ export async function handle_chat(ctx: Ctx, req: Req, res: Res) {
   for (const account of list) {
     if (budget <= 0) break
     budget--
-    let response: Response
+    let release_account: (() => void) | null = null
     try {
-      response = await call_account(ctx, account, headers, raw_body, controller.signal)
-    } catch (e: any) {
-      if (e?.name === "AbortError") {
-        if (timed_out) {
-          last = { status: 504, message: "upstream request timed out", wait_ms: 0, account_id: account.id, account_name: account.account_id }
-          break
+      try {
+        release_account = await ctx.account_gate.acquire(
+          account.id,
+          controller.signal,
+          Math.min(60000, config.request_timeout_seconds * 1000)
+        )
+      } catch (e: any) {
+        const message = String(e?.message ?? e)
+        last = { status: 503, message: message === "aborted" ? "aborted" : message, wait_ms: 0, account_id: account.id, account_name: account.account_id }
+        break
+      }
+      let response: Response
+      try {
+        response = await call_account(ctx, account, headers, raw_body, controller.signal)
+      } catch (e: any) {
+        if (e?.name === "AbortError") {
+          if (timed_out) {
+            last = { status: 504, message: "upstream request timed out", wait_ms: 0, account_id: account.id, account_name: account.account_id }
+            break
+          }
+          release()
+          return
         }
+        const message = String(e?.message ?? e)
+        const status = Number(e?.status) || 502
+        last = { status, message, wait_ms: 0, account_id: account.id, account_name: account.account_id }
+        const errors = (account.stats?.errors ?? 0) + 1
+        if (e?.signIn || status === 401 || is_expired_message(message)) {
+          store.apply(account.id, { state: "expired", error: message }, { errors, last_error: message })
+        } else {
+          store.apply(account.id, { cooldown_until: cooldown_until(config, 0), error: message }, { errors, last_error: message })
+        }
+        log.warn(`account ${account.account_id} request failed: ${message}`)
+        continue
+      }
+      if (response.status === 200) {
+        const outcome = await pipe_success(ctx, res, response, account, key, model, requested_model, started, controller)
+        if (outcome.ok) {
+          store.apply(account.id, { state: "ok", error: "", cooldown_until: 0 }, { requests: (account.stats?.requests ?? 0) + 1, last_used: Date.now() })
+        } else if (outcome.error !== "client_disconnected") {
+          store.apply(account.id, null, { errors: (account.stats?.errors ?? 0) + 1, last_error: outcome.error })
+        }
+        release()
         return
       }
-      const message = String(e?.message ?? e)
-      const status = Number(e?.status) || 502
-      last = { status, message, wait_ms: 0, account_id: account.id, account_name: account.account_id }
+      const text = await response.text()
+      const message = error_message(text, response.status)
+      const wait_ms = retry_after_ms(response.headers)
+      last = { status: response.status, message, wait_ms, account_id: account.id, account_name: account.account_id }
       const errors = (account.stats?.errors ?? 0) + 1
-      if (e?.signIn || status === 401 || is_expired_message(message)) {
+      if (response.status === 404) {
+        store.apply(account.id, null, { errors, last_error: message })
+        budget++
+        continue
+      }
+      if (response.status === 400 || response.status === 413) {
+        store.apply(account.id, null, { errors, last_error: message })
+        break
+      }
+      if (response.status === 401 || is_expired_message(message)) {
         store.apply(account.id, { state: "expired", error: message }, { errors, last_error: message })
       } else {
-        store.apply(account.id, { cooldown_until: cooldown_until(config, 0), error: message }, { errors, last_error: message })
+        store.apply(account.id, { cooldown_until: cooldown_until(config, wait_ms), error: message }, { errors, last_error: message })
       }
-      log.warn(`account ${account.account_id} request failed: ${message}`)
-      continue
+      log.warn(`account ${account.account_id} answered ${response.status}: ${message}`)
+    } finally {
+      if (release_account) release_account()
     }
-    if (response.status === 200) {
-      store.apply(account.id, { state: "ok", error: "", cooldown_until: 0 }, { requests: (account.stats?.requests ?? 0) + 1, last_used: Date.now() })
-      return pipe_success(ctx, res, response, account, key, model, requested_model, started)
-    }
-    const text = await response.text()
-    const message = error_message(text, response.status)
-    const wait_ms = retry_after_ms(response.headers)
-    last = { status: response.status, message, wait_ms, account_id: account.id, account_name: account.account_id }
-    const errors = (account.stats?.errors ?? 0) + 1
-    if (response.status === 404) {
-      store.apply(account.id, null, { errors, last_error: message })
-      budget++
-      continue
-    }
-    if (response.status === 400 || response.status === 413) {
-      store.apply(account.id, null, { errors, last_error: message })
-      break
-    }
-    if (response.status === 401 || is_expired_message(message)) {
-      store.apply(account.id, { state: "expired", error: message }, { errors, last_error: message })
-    } else {
-      store.apply(account.id, { cooldown_until: cooldown_until(config, wait_ms), error: message }, { errors, last_error: message })
-    }
-    log.warn(`account ${account.account_id} answered ${response.status}: ${message}`)
   }
   release()
   const status = last?.status && last.status !== 401 ? last.status : 503
@@ -385,8 +440,17 @@ export async function handle_chat(ctx: Ctx, req: Req, res: Res) {
 let models_cache: { at: number; data: Record<string, any> } | null = null
 const MODELS_TTL_MS = 5 * 60_000
 
+export function invalidate_models_cache() {
+  models_cache = null
+}
+
 export async function models_of(ctx: Ctx, force = false): Promise<Record<string, any>> {
-  if (!force && models_cache && Date.now() - models_cache.at < MODELS_TTL_MS) return models_cache.data
+  if (!force && models_cache && Date.now() - models_cache.at < MODELS_TTL_MS) {
+    record_model_cache(true)
+    return models_cache.data
+  }
+  record_model_cache(false)
+  const started_refresh = Date.now()
   const cfg: any = { provider: {} }
   await ctx.plugin.config(cfg)
   const provider = cfg.provider?.["gemini-web"] ?? { models: {} }
@@ -409,6 +473,7 @@ export async function models_of(ctx: Ctx, force = false): Promise<Record<string,
   }
   for (const id of MODEL_POLICY.disabled) delete live[id]
   models_cache = { at: Date.now(), data: live }
+  record_model_refresh(Date.now() - started_refresh)
   return live
 }
 

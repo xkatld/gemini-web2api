@@ -114,6 +114,37 @@ export function Dashboard() {
           ))}
         </div>
 
+        <Card className='gap-2 py-4'>
+          <CardContent className='grid grid-cols-1 gap-4 px-4 sm:grid-cols-2 sm:px-5'>
+            <div>
+              <div className='text-xs text-muted-foreground'>模型列表缓存命中率</div>
+              <div className='mt-1 text-lg font-semibold tabular-nums'>
+                {data?.cache?.models?.hit_rate != null
+                  ? `${data.cache.models.hit_rate}%`
+                  : '-'}
+                <span className='ml-2 text-xs font-normal text-muted-foreground'>
+                  {data?.cache?.models
+                    ? `${data.cache.models.hits} 命中 / ${data.cache.models.misses} 未命中`
+                    : ''}
+                </span>
+              </div>
+            </div>
+            <div>
+              <div className='text-xs text-muted-foreground'>页面令牌缓存命中率</div>
+              <div className='mt-1 text-lg font-semibold tabular-nums'>
+                {data?.cache?.tokens?.hit_rate != null
+                  ? `${data.cache.tokens.hit_rate}%`
+                  : '-'}
+                <span className='ml-2 text-xs font-normal text-muted-foreground'>
+                  {data?.cache?.tokens
+                    ? `${data.cache.tokens.hits} 命中 / ${data.cache.tokens.misses} 未命中`
+                    : ''}
+                </span>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
         <div className='grid gap-4 lg:grid-cols-7'>
           <Card className='lg:col-span-4'>
             <CardHeader>

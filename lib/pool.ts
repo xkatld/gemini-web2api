@@ -15,21 +15,34 @@ export function account_usable(account: Account | null, now = Date.now()): boole
   return true
 }
 
-export function candidates(store: Store, now = Date.now(), affinity = ""): Account[] {
+export function candidates(
+  store: Store,
+  now = Date.now(),
+  affinity = "",
+  options: { model?: string; inflight_of?: (id: string) => number } = {}
+): Account[] {
+  const inflight_of = options.inflight_of ?? (() => 0)
+  const is_guest = (a: Account) => a.auth?.access === "anonymous"
   const list = store
     .list()
     .filter((a) => account_usable(a, now))
+    .filter((a) => !(options.model && options.model !== "gemini-auto" && is_guest(a)))
     .sort((a, b) => {
       const fa = account_full(a) ? 1 : 0
       const fb = account_full(b) ? 1 : 0
       if (fa !== fb) return fa - fb
+      const ia = inflight_of(a.id), ib = inflight_of(b.id)
+      if (ia !== ib) return ia - ib
       const la = a.stats?.last_used ?? 0
       const lb = b.stats?.last_used ?? 0
       if (la !== lb) return la - lb
       return (a.stats?.requests ?? 0) - (b.stats?.requests ?? 0)
     })
   if (!affinity || list.length < 2) return list
-  const sorted = [...list].sort((a, b) => String(a.id).localeCompare(String(b.id)))
+  const fa0 = account_full(list[0]) ? 1 : 0, ia0 = inflight_of(list[0].id)
+  const tied = list.filter((a) => (account_full(a) ? 1 : 0) === fa0 && inflight_of(a.id) === ia0)
+  if (tied.length < 2) return list
+  const sorted = [...tied].sort((a, b) => String(a.id).localeCompare(String(b.id)))
   const digest = createHash("sha1").update(String(affinity)).digest()
   const picked = sorted[digest.readUInt32BE(0) % sorted.length]
   return [picked, ...list.filter((a) => a.id !== picked.id)]

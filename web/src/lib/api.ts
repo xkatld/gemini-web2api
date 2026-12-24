@@ -151,6 +151,21 @@ type Overview = {
   listen: string
   api_keys: number
   started_at: number
+  cache: {
+    models: {
+      hits: number
+      misses: number
+      total: number
+      hit_rate: number | null
+      last_refresh_ms: number
+    }
+    tokens: {
+      hits: number
+      misses: number
+      total: number
+      hit_rate: number | null
+    }
+  }
 }
 
 export type ModelItem = {

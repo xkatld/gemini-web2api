@@ -6,6 +6,7 @@ import type { RequestLogs } from "./logs.ts"
 import type { Proxies } from "./proxies.ts"
 import type { Settings } from "./settings.ts"
 import type { RateLimiter } from "./ratelimit.ts"
+import type { AccountGate } from "./account_gate.ts"
 
 export type Config = {
   listen: string
@@ -17,6 +18,7 @@ export type Config = {
   web_dir: string
   api_keys: string[]
   max_retries: number
+  account_concurrency: number
   cooldown_seconds: number
   request_timeout_seconds: number
   admin_user: string
@@ -138,6 +140,7 @@ export type Ctx = {
   keys: Keys
   logs: RequestLogs
   limiter: RateLimiter
+  account_gate: AccountGate
   plugin: any
   proxies: Proxies
   settings: Settings

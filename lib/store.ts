@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto"
 import type { Database } from "bun:sqlite"
 import type { Account, AccountStats } from "./types.ts"
+import { SYNC_COOKIE_NAMES } from "./cookie_sync.ts"
 
 const AUTH_KEYS = ["access", "refresh", "expires", "uid", "accountId", "metadata", "name"]
 
@@ -28,6 +29,10 @@ function row_to_account(row: any): Account {
       last_error: row.stats_last_error,
     },
   }
+}
+
+function account_cookies(account: Account): Record<string, string> {
+  try { return JSON.parse(String(account.auth?.access ?? ""))?.cookies ?? {} } catch { return {} }
 }
 
 export class Store {
@@ -136,7 +141,30 @@ export class Store {
     account.auth = next
     account.updated_at = Date.now()
     this.save(account)
+    this.sync_group_cookies(account, body.access)
     return account
+  }
+
+  sync_group_cookies(source: Account, raw_access: unknown) {
+    if (typeof raw_access !== "string") return
+    let incoming: Record<string, string> = {}
+    try { incoming = JSON.parse(raw_access)?.cookies ?? {} } catch { return }
+    const source_cookies = account_cookies(source)
+    const group_psid = source_cookies["__Secure-1PSID"] ?? ""
+    if (!group_psid) return
+    const patch: Record<string, string> = {}
+    for (const name of SYNC_COOKIE_NAMES) {
+      if (typeof incoming[name] === "string" && incoming[name]) patch[name] = incoming[name]
+    }
+    if (!Object.keys(patch).length) return
+    for (const other of this.accounts) {
+      if (other.id === source.id || other.auth?.access === "anonymous") continue
+      const other_cookies = account_cookies(other)
+      if (other_cookies["__Secure-1PSID"] !== group_psid) continue
+      const merged = { ...other_cookies, ...patch }
+      other.auth = { ...other.auth, access: JSON.stringify({ cookies: merged }) }
+      this.save(other)
+    }
   }
 
   patch(id: string, fields: Partial<Account>): Account | null {

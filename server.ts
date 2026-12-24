@@ -9,6 +9,7 @@ import { Keys } from "./lib/keys.ts"
 import { RequestLogs } from "./lib/logs.ts"
 import { RateLimiter } from "./lib/ratelimit.ts"
 import { Proxies, install_proxy_fetch } from "./lib/proxies.ts"
+import { AccountGate } from "./lib/account_gate.ts"
 import { create_plugin } from "./lib/plugin.ts"
 import { open_db, migrate_from_files } from "./lib/db.ts"
 import { Settings } from "./lib/settings.ts"
@@ -160,7 +161,8 @@ const limiter = new RateLimiter(config, stats)
 const proxies = new Proxies(db)
 install_proxy_fetch()
 const plugin = await create_plugin({ store, log, config })
-const ctx: Ctx = { config, log, store, stats, keys, logs, limiter, plugin, proxies, settings }
+const account_gate = new AccountGate(config.account_concurrency)
+const ctx: Ctx = { config, log, store, stats, keys, logs, limiter, account_gate, plugin, proxies, settings }
 proxies.rebind(store)
 
 const server = createServer(async (req, res) => {

@@ -5,7 +5,8 @@ import { account_full } from "./pool.ts"
 import { parse_google_cookies, verify_google_cookies } from "./cookie_import.ts"
 import { fetch_account_usage } from "./usage.ts"
 import { check_login, clear_cookie, session_cookie, sign_session } from "./auth.ts"
-import { models_of, send_json } from "./proxy.ts"
+import { invalidate_models_cache, models_of, send_json } from "./proxy.ts"
+import { cache_metrics_view } from "./cache_metrics.ts"
 import { public_proxy } from "./proxies.ts"
 import type { Account, ApiKey, Ctx, Req, Res } from "./types.ts"
 
@@ -178,6 +179,7 @@ export async function api_guest(ctx: Ctx, res: Res) {
     const result = await started.callback(undefined, {})
     if (result?.type !== "success") return send_json(res, 400, { error: String(result?.error ?? "访客登录失败") })
     const account = ctx.store.upsert(result)
+    invalidate_models_cache()
     send_json(res, 200, { account: public_account(account) })
   } catch (e: any) {
     send_json(res, 500, { error: String(e?.message ?? e) })
@@ -202,6 +204,7 @@ export async function api_account_cookie_import(ctx: Ctx, body: any, res: Res) {
         metadata: { authuser: item.authuser },
       })
       if (proxy_record?.ok) ctx.proxies.bindings.set(account.id, proxy_record.id)
+      invalidate_models_cache()
       return public_account(account)
     })
     send_json(res, 200, { items, count: items.length, account: items[0] })
@@ -260,6 +263,7 @@ export function api_account_patch(ctx: Ctx, id: string, body: any, res: Res) {
 
 export function api_account_delete(ctx: Ctx, id: string, res: Res) {
   const removed = ctx.store.remove(id)
+  invalidate_models_cache()
   if (!removed) return send_json(res, 404, { error: "account not found" })
   send_json(res, 200, { ok: true })
 }
@@ -355,6 +359,7 @@ export function api_overview(ctx: Ctx, res: Res) {
     listen: ctx.config.listen,
     api_keys: ctx.config.api_keys.length,
     started_at: stats.started_at,
+    cache: cache_metrics_view(),
   })
 }
 

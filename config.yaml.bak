@@ -5,6 +5,7 @@ log_dir: "./logs"
 web_dir: "./web/dist"
 api_keys: []
 max_retries: 3
+account_concurrency: 2
 cooldown_seconds: 60
 request_timeout_seconds: 600
 admin_user: "admin"

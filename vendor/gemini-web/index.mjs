@@ -102,6 +102,7 @@ export function createPlugin({
   defaultBrowser, magpie, credits,
   workspace = { page: enterprisePage, models: enterpriseModels, chat: enterpriseChat },
   modelPolicy = null,
+  onSessionCreated = null,
 } = {}) {
   const sessions = new Map(), tables = new Map(), unread = new Map(), listing = new Map()
   const remote = cdpConfig(cdpURL), timeout = loginTimeout(cdpURL)
@@ -165,6 +166,7 @@ export function createPlugin({
         onCookies: (c) => save(c, metadata).catch(() => {}),
       })
       s.storedAccess = auth?.access; sessions.set(key, s)
+      if (onSessionCreated) onSessionCreated(s)
     }
     return { key, s }
   }
